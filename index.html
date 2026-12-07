@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="电工刷题">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <title>电工学实验 · 预习检测刷题</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand" id="brandHomeBtn" role="button" tabindex="0" title="返回首页">
+          <div class="brand-mark" aria-hidden="true">电</div>
+          <div class="brand-text">
+            <h1 id="appTitle">电工学实验 · 预习检测刷题</h1>
+            <p id="appSubtitle" class="brand-subtitle">正在加载题库…</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <div class="header-stats" id="headerStats" aria-live="polite"></div>
+          <div class="header-tools">
+            <button type="button" class="sync-pill-btn" id="syncModalBtn" title="配置 GitHub Gist 云端同步与手机扫码配对">
+              <span class="sync-dot" id="syncDot" aria-hidden="true"></span>
+              <span id="syncLabel">云同步</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm header-desktop-tool" id="exportBtn" title="导出刷题与错题记录 (JSON)">导出</button>
+            <button type="button" class="btn btn-ghost btn-sm header-desktop-tool" id="importBtn" title="导入刷题记录 (JSON)">导入</button>
+            <button type="button" class="btn btn-ghost btn-sm btn-danger-text header-desktop-tool" id="clearAllBtn" title="清空全部刷题与错题记录">清空记录</button>
+            <input type="file" id="importFileInput" accept=".json,application/json" hidden>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="main-container">
+      <!-- Passcode Lock View (Encrypted Public Deployment Mode) -->
+      <section id="lockView" class="view lock-view" hidden>
+        <div class="card lock-card">
+          <div class="lock-icon" aria-hidden="true">电</div>
+          <h2 class="lock-title">电工学实验 · 预习检测刷题</h2>
+          <p class="lock-desc" id="unlockStatus">题库与电路图已开启口令加密保护，请输入访问口令解锁</p>
+          <form id="unlockForm" class="lock-form" autocomplete="off">
+            <div class="form-field">
+              <label class="form-label" for="unlockPasscodeInput">访问口令</label>
+              <input type="password" id="unlockPasscodeInput" class="text-input" placeholder="请输入访问口令" autocomplete="current-password" required>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="rememberPasscodeCheck" checked>
+              <span>在此设备记住口令（下次打开自动解锁）</span>
+            </label>
+            <p class="form-error" id="unlockError" hidden></p>
+            <button type="submit" class="btn btn-primary btn-lg lock-submit-btn" id="unlockBtn">解锁题库</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Missing Data Fallback -->
+      <section id="dataErrorView" class="card empty-state" hidden>
+        <h2>未检测到题库数据</h2>
+        <p>请确认同目录下存在 <code>questions.js</code>，且未修改其数据结构，然后刷新页面。</p>
+      </section>
+
+      <!-- Home / Config View -->
+      <section id="homeView" class="view" hidden>
+        <!-- Top-Level Mode Tabs -->
+        <nav class="mode-tabs" role="tablist" aria-label="刷题模式">
+          <button type="button" class="mode-tab is-active" id="tabChapters" role="tab" aria-selected="true" data-tab="chapters">
+            <span class="tab-label">章节题库刷题</span>
+            <span class="tab-badge" id="tabChaptersBadge">0 章</span>
+          </button>
+          <button type="button" class="mode-tab" id="tabWrong" role="tab" aria-selected="false" data-tab="wrong">
+            <span class="tab-label">错题本刷题</span>
+            <span class="tab-badge tab-badge-danger" id="tabWrongBadge">0 题</span>
+          </button>
+        </nav>
+
+        <!-- Tab 1: Chapter Quiz Panel -->
+        <div id="panelChapters" class="tab-panel" role="tabpanel" aria-labelledby="tabChapters">
+          <div class="card control-card">
+            <div class="control-row">
+              <div class="control-group">
+                <span class="control-label">快捷选择</span>
+                <div class="btn-group">
+                  <button type="button" class="btn btn-soft btn-sm" id="selectAllChaptersBtn">全选</button>
+                  <button type="button" class="btn btn-soft btn-sm" id="clearChaptersBtn">清空选择</button>
+                  <button type="button" class="btn btn-soft btn-sm" id="selectWrongChaptersBtn">仅选含错题/收藏章节</button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <span class="control-label">题目范围</span>
+                <div class="segmented" id="scopeControl" role="group" aria-label="题目范围">
+                  <button type="button" class="seg-btn is-active" data-scope="all">全部题目</button>
+                  <button type="button" class="seg-btn" data-scope="textbook">仅教材原题</button>
+                  <button type="button" class="seg-btn" data-scope="supplement">仅在线补充题</button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <span class="control-label">题目顺序</span>
+                <div class="segmented" id="orderControl" role="group" aria-label="题目顺序">
+                  <button type="button" class="seg-btn is-active" data-order="sequential">默认顺序</button>
+                  <button type="button" class="seg-btn" data-order="random">随机顺序</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="cta-bar">
+              <div class="cta-summary" id="chapterCtaSummary">请选择至少 1 个章节开始练习</div>
+              <button type="button" class="btn btn-primary btn-lg" id="startChapterQuizBtn" disabled>
+                开始刷题（已选 0 章，共 0 题）
+              </button>
+            </div>
+          </div>
+
+          <div id="chapterGrid" class="chapter-grid" aria-label="章节列表"></div>
+        </div>
+
+        <!-- Tab 2: Wrong-Question Bank Panel -->
+        <div id="panelWrong" class="tab-panel" role="tabpanel" aria-labelledby="tabWrong" hidden>
+          <div class="card control-card">
+            <div class="filter-section">
+              <div class="filter-header">
+                <span class="control-label">按分类 / 累计错题次数筛选</span>
+                <span class="filter-hint">支持单选或多选组合（如单选「★ 收藏」，或同时选「★ 收藏」+「错 2 次」）</span>
+              </div>
+              <div class="chip-row" id="wrongCountChips" role="group" aria-label="按分类和错题次数筛选"></div>
+            </div>
+
+            <div class="control-row control-row-compact">
+              <div class="control-group">
+                <label class="control-label" for="wrongChapterSelect">限定章节</label>
+                <select id="wrongChapterSelect" class="select-input">
+                  <option value="all">全部章节</option>
+                </select>
+              </div>
+
+              <div class="control-group">
+                <span class="control-label">题目顺序</span>
+                <div class="segmented" id="wrongOrderControl" role="group" aria-label="错题题目顺序">
+                  <button type="button" class="seg-btn is-active" data-order="sequential">默认顺序</button>
+                  <button type="button" class="seg-btn" data-order="random">随机顺序</button>
+                  <button type="button" class="seg-btn" data-order="wrongDesc">按错次降序</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="cta-bar">
+              <div class="cta-summary" id="wrongCtaSummary">暂无错题记录</div>
+              <button type="button" class="btn btn-primary btn-lg" id="startWrongQuizBtn" disabled>
+                开始刷错题（共 0 题）
+              </button>
+            </div>
+          </div>
+
+          <!-- Wrong Questions Preview List -->
+          <div class="card wrong-list-card">
+            <div class="wrong-list-header">
+              <div>
+                <h2 class="section-title">错题预览列表</h2>
+                <p class="section-subtitle" id="wrongListSubtitle">显示当前筛选条件下的错题</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm btn-danger-text" id="clearAllWrongBtn" hidden>清空错题本</button>
+            </div>
+            <div id="wrongListBody" class="wrong-list-body"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quiz Taking View -->
+      <section id="quizView" class="view" hidden>
+        <div class="quiz-topbar card">
+          <div class="quiz-topbar-main">
+            <div class="quiz-topbar-left">
+              <button type="button" class="btn btn-ghost btn-sm" id="backHomeBtn">← 返回首页</button>
+              <span class="pill pill-neutral" id="quizModePill">章节刷题</span>
+              <button type="button" class="order-toggle-pill" id="quizOrderToggleBtn" title="点击切换当前刷题顺序（仅重排未做题目）">顺序：默认 ⇄</button>
+            </div>
+            <div class="quiz-topbar-center">
+              <span class="quiz-progress-text" id="quizProgressText">1 / 1</span>
+              <span class="quiz-accuracy-text" id="quizAccuracyText">本轮暂未作答</span>
+            </div>
+            <div class="quiz-topbar-right">
+              <button type="button" class="order-toggle-pill layout-toggle-btn" id="quizLayoutToggleBtn" title="宽屏下切换左右分栏或上下排版">布局：左右 ⇄</button>
+              <button type="button" class="btn btn-soft btn-sm" id="openSheetBtn">答题卡</button>
+            </div>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="quizProgressBar"></div>
+          </div>
+        </div>
+
+        <div class="quiz-workspace" id="quizWorkspace">
+          <article class="card question-card" id="questionCard">
+            <!-- Meta badges + Bookmark toggle -->
+            <div class="question-header">
+              <div class="question-meta" id="questionMeta"></div>
+              <button type="button" class="bookmark-btn" id="bookmarkToggleBtn" aria-pressed="false" title="手动加入或移出错题本的「收藏」分类">
+                ☆ 收藏到错题本
+              </button>
+            </div>
+
+            <!-- Stem -->
+            <div class="question-stem" id="questionStem"></div>
+
+            <!-- Figures -->
+            <div class="question-figures" id="questionFigures" hidden></div>
+
+            <!-- Print-error banner (for isPrintError === true) -->
+            <div class="print-error-bar" id="printErrorBar" hidden>
+              <div class="print-error-text">
+                <strong>教材原图印刷异常题：</strong>本题教材原图存在印刷缺失或错误，作答或直接查看解析均不计入错题次数。
+              </div>
+              <button type="button" class="btn btn-amber btn-sm" id="revealPrintErrorBtn">直接查看解析</button>
+            </div>
+
+            <!-- Options -->
+            <div class="options-list" id="optionsList" role="radiogroup" aria-label="题目选项"></div>
+          </article>
+
+          <aside class="card answer-panel" id="answerPanel" aria-label="答案与解析区">
+            <div class="answer-placeholder" id="answerPlaceholder">
+              <div class="answer-placeholder-icon" aria-hidden="true">解</div>
+              <h3 class="answer-placeholder-title">选择答案后查看解析</h3>
+              <p class="answer-placeholder-desc">
+                在左侧点选选项，或按键盘 <code>A / B / C / D</code>（<code>1-4</code>）作答，右侧将即时展示正误判断与要点解析。
+              </p>
+            </div>
+
+            <!-- Feedback + Explanation (hidden until answered) -->
+            <div class="feedback-wrap" id="feedbackWrap" hidden>
+              <div class="feedback-banner" id="feedbackBanner"></div>
+              <div class="explanation-card" id="explanationCard">
+                <div class="explanation-header">
+                  <span class="explanation-title">答案与解析</span>
+                  <div class="explanation-badges" id="explanationBadges"></div>
+                </div>
+                <div class="explanation-body" id="explanationBody"></div>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- Bottom Navigation -->
+        <div class="quiz-bottombar">
+          <button type="button" class="btn btn-soft" id="prevQuestionBtn">← 上一题</button>
+          <button type="button" class="btn btn-soft mobile-sheet-btn" id="mobileSheetBtn">答题卡</button>
+          <div class="shortcut-hint" id="shortcutHint">快捷键：A/B/C/D 或 1-4 作答 · Enter / → 下一题</div>
+          <button type="button" class="btn btn-primary" id="nextQuestionBtn">下一题 →</button>
+        </div>
+      </section>
+
+      <!-- Round Summary View -->
+      <section id="summaryView" class="view" hidden>
+        <div class="card summary-hero">
+          <div class="summary-header">
+            <div>
+              <span class="pill pill-neutral" id="summaryModePill">本轮总结</span>
+              <h2 class="summary-title">刷题完成</h2>
+              <p class="summary-subtitle" id="summarySubtitle"></p>
+            </div>
+            <div class="accuracy-badge" id="summaryAccuracyBadge">
+              <span class="accuracy-num" id="summaryAccuracyNum">0%</span>
+              <span class="accuracy-label">本轮正确率</span>
+            </div>
+          </div>
+
+          <div class="summary-metrics" id="summaryMetrics"></div>
+
+          <div class="summary-controls-bar">
+            <div class="control-group">
+              <span class="control-label">题目顺序</span>
+              <div class="segmented" id="summaryOrderControl" role="group" aria-label="重刷题目顺序">
+                <button type="button" class="seg-btn is-active" data-order="sequential">默认顺序</button>
+                <button type="button" class="seg-btn" data-order="random">随机顺序</button>
+              </div>
+            </div>
+            <div class="summary-actions">
+              <button type="button" class="btn btn-danger" id="retryWrongRoundBtn" hidden>重刷本轮错题</button>
+              <button type="button" class="btn btn-primary" id="retrySameRoundBtn">再来一轮</button>
+              <button type="button" class="btn btn-soft" id="summaryHomeBtn">返回题库首页</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card summary-wrong-card" id="summaryWrongCard" hidden>
+          <div class="wrong-list-header">
+            <div>
+              <h3 class="section-title">本轮错题复盘</h3>
+              <p class="section-subtitle">点击单题可展开查看完整解析</p>
+            </div>
+          </div>
+          <div id="summaryWrongList" class="summary-wrong-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <span id="footerStatus">正在初始化本地存储…</span>
+    </footer>
+  </div>
+
+  <!-- Answer Sheet Modal -->
+  <div class="modal-backdrop" id="sheetModal" hidden role="dialog" aria-modal="true" aria-labelledby="sheetModalTitle">
+    <div class="modal-card sheet-modal-card">
+      <div class="modal-header">
+        <h3 id="sheetModalTitle">本轮答题卡</h3>
+        <button type="button" class="icon-close-btn" id="closeSheetBtn" aria-label="关闭答题卡">×</button>
+      </div>
+      <div class="sheet-legend">
+        <span class="legend-item"><i class="dot dot-current"></i>当前</span>
+        <span class="legend-item"><i class="dot dot-correct"></i>答对</span>
+        <span class="legend-item"><i class="dot dot-wrong"></i>答错</span>
+        <span class="legend-item"><i class="dot dot-amber"></i>勘误题</span>
+        <span class="legend-item"><i class="dot dot-idle"></i>未作答</span>
+      </div>
+      <div class="sheet-grid" id="sheetGrid"></div>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal -->
+  <div class="modal-backdrop lightbox-backdrop" id="lightboxModal" hidden role="dialog" aria-modal="true" aria-label="查看附图大图">
+    <div class="lightbox-shell">
+      <div class="lightbox-toolbar">
+        <span class="lightbox-caption" id="lightboxCaption"></span>
+        <div class="lightbox-controls">
+          <button type="button" class="btn btn-soft btn-sm" id="lightboxZoomBtn">放大查看</button>
+          <button type="button" class="icon-close-btn icon-close-light" id="closeLightboxBtn" aria-label="关闭大图">×</button>
+        </div>
+      </div>
+      <div class="lightbox-stage" id="lightboxStage">
+        <img id="lightboxImg" src="" alt="">
+      </div>
+    </div>
+  </div>
+
+  <!-- Cloud Sync & Mobile Pairing Modal -->
+  <div class="modal-backdrop" id="syncModal" hidden role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+    <div class="modal-card sync-modal-card">
+      <div class="modal-header">
+        <h3 id="syncModalTitle">云端同步与手机配对</h3>
+        <button type="button" class="icon-close-btn" id="closeSyncModalBtn" aria-label="关闭同步设置">×</button>
+      </div>
+      <div class="sync-modal-body">
+        <div class="sync-status-box" id="syncStatusBox">
+          <div class="sync-status-info">
+            <div class="sync-status-title" id="syncStatusTitle">尚未配置云端同步</div>
+            <div class="sync-status-detail" id="syncStatusDetail">配置 GitHub 私人 Gist 后，iPhone 与 Mac 自动共享错题本、收藏和刷题记录</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="syncNowBtn" hidden>立即同步</button>
+        </div>
+
+        <div class="sync-section">
+          <h4 class="sync-section-title">GitHub 私人 Gist 同步配置</h4>
+          <div class="form-field">
+            <label class="form-label" for="syncTokenInput">GitHub Token（仅需 Gists 读写权限）</label>
+            <div class="input-with-btn">
+              <input type="password" id="syncTokenInput" class="text-input" placeholder="粘贴 ghp_ 或 github_pat_ 开头的 Token" autocomplete="off" spellcheck="false">
+              <button type="button" class="btn btn-soft btn-sm" id="toggleTokenVisBtn">显示</button>
+            </div>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="syncGistIdInput">Gist ID（留空可自动新建私人 Gist）</label>
+            <input type="text" id="syncGistIdInput" class="text-input" placeholder="例如：a1b2c3d4e5f6..." autocomplete="off" spellcheck="false">
+          </div>
+          <div class="sync-form-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="saveSyncBtn">保存并连接</button>
+            <button type="button" class="btn btn-soft btn-sm" id="createGistBtn">一键新建私人 Gist</button>
+            <button type="button" class="btn btn-ghost btn-sm btn-danger-text" id="disconnectSyncBtn" hidden>断开云同步</button>
+          </div>
+          <details class="sync-help">
+            <summary>如何获取仅限 Gist 权限的 Token？</summary>
+            <p>打开 GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic) 或 Fine-grained tokens，仅勾选 <strong>gist</strong> 读写权限即可。Token 仅保存在当前设备浏览器本地，不会上传到任何第三方服务器。</p>
+          </details>
+        </div>
+
+        <div class="sync-section" id="pairSection" hidden>
+          <h4 class="sync-section-title">手机一键扫码配对</h4>
+          <p class="sync-hint">用 iPhone 相机扫描下方二维码，Safari 打开即自动完成同步配置与解锁（配对信息仅在 URL <code>#</code> 锚点中本地读取，不会发送到服务器）。</p>
+          <label class="checkbox-row" id="pairPasscodeRow" hidden>
+            <input type="checkbox" id="pairIncludePasscode" checked>
+            <span>扫码时自动带上本机访问口令（免手输口令）</span>
+          </label>
+          <div class="sync-form-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="generatePairQrBtn">生成配对二维码</button>
+            <button type="button" class="btn btn-soft btn-sm" id="copyPairLinkBtn">复制配对链接</button>
+          </div>
+          <div class="qr-box" id="pairQrBox" hidden>
+            <canvas id="pairQrCanvas" aria-label="手机扫码配对二维码"></canvas>
+            <p class="qr-caption">iPhone 扫码打开后，点 Safari 底部「分享 → 添加到主屏幕」即可像原生 App 一样离线秒开刷题</p>
+          </div>
+        </div>
+
+        <div class="sync-section sync-data-section">
+          <h4 class="sync-section-title">本地数据与安全</h4>
+          <div class="sync-form-actions">
+            <button type="button" class="btn btn-soft btn-sm" id="modalExportBtn">导出 JSON</button>
+            <button type="button" class="btn btn-soft btn-sm" id="modalImportBtn">导入 JSON</button>
+            <button type="button" class="btn btn-ghost btn-sm btn-danger-text" id="modalClearAllBtn">清空全部记录</button>
+            <button type="button" class="btn btn-ghost btn-sm btn-amber-text" id="lockAppBtn" hidden>退出解锁</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="qrcode.js"></script>
+  <script src="questions.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

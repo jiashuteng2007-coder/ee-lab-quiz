@@ -164,6 +164,7 @@
     prevQuestionBtn: $("prevQuestionBtn"),
     mobileSheetBtn: $("mobileSheetBtn"),
     nextQuestionBtn: $("nextQuestionBtn"),
+    quickNextQuestionBtn: $("quickNextQuestionBtn"),
     quizWorkspace: $("quizWorkspace"),
 
     summaryModePill: $("summaryModePill"),
@@ -1939,7 +1940,9 @@
     // Bottom navigation
     dom.prevQuestionBtn.disabled = session.index === 0;
     const isLast = session.index === total - 1;
-    dom.nextQuestionBtn.textContent = isLast ? "查看本轮总结 →" : "下一题 →";
+    const nextLabel = isLast ? "查看本轮总结 →" : "下一题 →";
+    dom.nextQuestionBtn.textContent = nextLabel;
+    if (dom.quickNextQuestionBtn) dom.quickNextQuestionBtn.textContent = nextLabel;
   }
 
   function renderBookmarkButton(rec) {
@@ -2661,6 +2664,7 @@
     if (dom.mobileSheetBtn) dom.mobileSheetBtn.addEventListener("click", openSheetModal);
     dom.prevQuestionBtn.addEventListener("click", () => goToQuestion(session.index - 1));
     dom.nextQuestionBtn.addEventListener("click", goNextOrFinish);
+    if (dom.quickNextQuestionBtn) dom.quickNextQuestionBtn.addEventListener("click", goNextOrFinish);
 
     // Touch swipe left/right to navigate questions on mobile
     if (dom.quizWorkspace) {

@@ -1109,9 +1109,9 @@ input {
 
 .question-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
   flex-wrap: wrap;
   margin-bottom: 16px;
 }
@@ -1121,8 +1121,43 @@ input {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+}
+
+.quick-next-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--primary);
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.22);
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    box-shadow 0.15s ease, transform 0.08s ease;
+}
+
+.quick-next-btn:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  box-shadow: 0 3px 10px rgba(29, 78, 216, 0.3);
+}
+
+.quick-next-btn:active {
+  transform: translateY(1px);
+}
+
+.quick-next-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.32);
 }
 
 .bookmark-btn {
@@ -3092,6 +3127,7 @@ body.is-locked .header-actions {
     gap: 8px;
   }
 
+  .quick-next-btn,
   .bookmark-btn {
     padding: 5px 10px;
     font-size: 0.78rem;

@@ -36,6 +36,11 @@
   --teal-bg: #f0fdfa;
   --teal-border: #99f6e4;
 
+  --purple: #7c3aed;
+  --purple-hover: #6d28d9;
+  --purple-bg: #f5f3ff;
+  --purple-border: #a78bfa;
+
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -412,6 +417,25 @@ input {
   font-weight: 700;
 }
 
+.pill-purple {
+  background: var(--purple-bg);
+  color: var(--purple);
+  border: 1px solid var(--purple-border);
+  font-weight: 700;
+}
+
+.btn-key-chapters {
+  color: var(--purple);
+  border-color: var(--purple-border);
+  background: var(--purple-bg);
+}
+
+.btn-key-chapters:hover:not(:disabled) {
+  background: #ede9fe;
+  border-color: var(--purple);
+  color: var(--purple-hover);
+}
+
 /* ==========================================================================
    Mode Tabs (Home)
    ========================================================================== */
@@ -612,6 +636,27 @@ input {
   border-color: var(--primary);
   background: var(--primary-soft);
   box-shadow: 0 2px 10px rgba(37, 99, 235, 0.12);
+}
+
+.chapter-card.is-key-chapter {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.22), 0 2px 8px rgba(124, 58, 237, 0.08);
+}
+
+.chapter-card.is-key-chapter:hover {
+  border-color: var(--purple-hover);
+  box-shadow: 0 0 0 1px rgba(109, 40, 217, 0.3), 0 6px 18px rgba(124, 58, 237, 0.14);
+}
+
+.chapter-card.is-key-chapter.is-selected {
+  border-color: var(--purple);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.35), 0 3px 12px rgba(124, 58, 237, 0.16);
+}
+
+.chapter-key-pill {
+  padding: 1px 7px;
+  font-size: 0.72rem;
 }
 
 .chapter-card:focus-visible {

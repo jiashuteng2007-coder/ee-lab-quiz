@@ -19,6 +19,17 @@
     { key: "gt5", label: "错 5 次以上", match: (rec) => rec.wrongCount > 5 }
   ];
 
+  const KEY_CHAPTER_NUMBERS = new Set([
+    "3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8",
+    "3.11", "3.12", "3.13", "3.14", "3.21", "3.22", "3.23"
+  ]);
+
+  function isKeyChapter(ch) {
+    if (!ch || !ch.code) return false;
+    const matches = String(ch.code).match(/\d+\.\d+/g);
+    return Boolean(matches && matches.some((num) => KEY_CHAPTER_NUMBERS.has(num)));
+  }
+
   // =========================================================================
   // State
   // =========================================================================
@@ -122,6 +133,7 @@
 
     selectAllChaptersBtn: $("selectAllChaptersBtn"),
     clearChaptersBtn: $("clearChaptersBtn"),
+    selectKeyChaptersBtn: $("selectKeyChaptersBtn"),
     selectWrongChaptersBtn: $("selectWrongChaptersBtn"),
     scopeControl: $("scopeControl"),
     orderControl: $("orderControl"),
@@ -1523,11 +1535,17 @@
     }
 
     let wrongBookChapterCount = 0;
+    let keyChapterCount = 0;
     const cardsHtml = data.chapters
       .map((ch) => {
         const st = chapterStats.get(ch.id);
         if (st.wrong > 0 || st.bookmarked > 0) wrongBookChapterCount++;
+        const keyChapter = isKeyChapter(ch);
+        if (keyChapter) keyChapterCount++;
         const selected = ui.selectedChapters.has(ch.id);
+        const keyBadge = keyChapter
+          ? `<span class="pill pill-purple chapter-key-pill">重点</span>`
+          : "";
         const supBadge =
           st.supplement > 0
             ? `<span class="pill pill-teal">含 ${st.supplement} 补充</span>`
@@ -1548,12 +1566,21 @@
         const runs = getChapterRunCount(ch.id);
         const runBadgeHtml = `<span class="chapter-run-badge ${runs > 0 ? "has-runs" : ""}">已刷 ${runs} 次</span>`;
 
+        const cardClasses = [
+          "chapter-card",
+          selected ? "is-selected" : "",
+          keyChapter ? "is-key-chapter" : ""
+        ]
+          .filter(Boolean)
+          .join(" ");
+
         return `
-          <button type="button" class="chapter-card ${selected ? "is-selected" : ""}" data-chapter-id="${escapeHtml(ch.id)}" aria-pressed="${selected}">
+          <button type="button" class="${cardClasses}" data-chapter-id="${escapeHtml(ch.id)}" aria-pressed="${selected}">
             <div class="chapter-card-top">
               <div class="chapter-code-wrap">
                 <span class="chapter-check" aria-hidden="true">✓</span>
                 <span class="chapter-code">${escapeHtml(ch.code)}</span>
+                ${keyBadge}
               </div>
               <div class="chapter-counts">
                 <span class="pill pill-neutral">${st.total} 题</span>
@@ -1574,6 +1601,11 @@
       .join("");
 
     dom.chapterGrid.innerHTML = cardsHtml;
+    if (dom.selectKeyChaptersBtn) {
+      dom.selectKeyChaptersBtn.textContent =
+        keyChapterCount > 0 ? `仅选重点章节 (${keyChapterCount})` : "仅选重点章节";
+      dom.selectKeyChaptersBtn.disabled = keyChapterCount === 0;
+    }
     dom.selectWrongChaptersBtn.textContent =
       wrongBookChapterCount > 0
         ? `仅选含错题/收藏章节 (${wrongBookChapterCount})`
@@ -2519,6 +2551,19 @@
       saveStore();
       renderChapterTab();
     });
+
+    if (dom.selectKeyChaptersBtn) {
+      dom.selectKeyChaptersBtn.addEventListener("click", () => {
+        ui.selectedChapters.clear();
+        data.chapters.forEach((ch) => {
+          if (isKeyChapter(ch)) {
+            ui.selectedChapters.add(ch.id);
+          }
+        });
+        saveStore();
+        renderChapterTab();
+      });
+    }
 
     dom.selectWrongChaptersBtn.addEventListener("click", () => {
       ui.selectedChapters.clear();

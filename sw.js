@@ -1,5 +1,5 @@
 /* Service Worker for 电工学实验 · 预习检测刷题 (Offline PWA Cache) */
-const CACHE_NAME = "ee-lab-quiz-20261207113823";
+const CACHE_NAME = "ee-lab-quiz-20261208115623";
 
 const CORE_ASSETS = [
   "./",

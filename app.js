@@ -1778,6 +1778,261 @@
   }
 
   // =========================================================================
+  // Option Shuffling & Explanation Remapping
+  // =========================================================================
+
+  // Questions whose static explanation circuit PNGs contain hardcoded option-letter
+  // annotations (e.g. "选 A", "正确（B）", "A 正确", "排 B、C"). Keep their original
+  // option order so options, text explanations, and PNG diagrams stay 100% aligned.
+  const FIXED_OPTION_ORDER_QUESTION_IDS = new Set([
+    "ch_1_t5",
+    "ch_2_t6",
+    "ch_7_t2",
+    "ch_8_t2",
+    "ch_8_t3",
+    "ch_8_t4",
+    "ch_9_t1",
+    "ch_11_t2",
+    "ch_11_t3",
+    "ch_11_t4",
+    "ch_11_t6",
+    "ch_11_t7",
+    "ch_11_t8",
+    "ch_11_t9",
+    "ch_11_t10",
+    "ch_11_t11",
+    "ch_11_t12",
+    "ch_11_t13",
+    "ch_11_s1",
+    "ch_12_t2",
+    "ch_12_t3",
+    "ch_12_t4",
+    "ch_12_t6",
+    "ch_12_t10",
+    "ch_13_t2",
+    "ch_13_t3",
+    "ch_13_t4",
+    "ch_14_t3",
+    "ch_14_t8",
+    "ch_14_s1",
+    "ch_16_t2",
+    "ch_16_t3",
+    "ch_16_t8",
+    "ch_16_t9",
+    "ch_16_t10",
+    "ch_16_s2",
+    "ch_16_s5",
+    "ch_16_s6",
+    "ch_16_s9"
+  ]);
+
+  function isTailPinnedOption(opt) {
+    if (!opt || !opt.html) return false;
+    const plain = htmlToSnippet(opt.html, 80).trim();
+    return /^(?:以上|上述|A\s*[、,，和与及]\s*B\s*两)/.test(plain);
+  }
+
+  function remapLetterList(listStr, origToDisplay, displayKeys) {
+    const letters = listStr.match(/[A-D]/g) || [];
+    const mapped = letters.map((ch) => origToDisplay[ch] || ch);
+    if (mapped.length > 1 && /^[A-D](?:\s*[、/]\s*[A-D])+$/.test(listStr.trim())) {
+      const sep = listStr.includes("/") ? "/" : "、";
+      const sorted = mapped
+        .slice()
+        .sort((a, b) => displayKeys.indexOf(a) - displayKeys.indexOf(b));
+      return sorted.join(sep);
+    }
+    let idx = 0;
+    return listStr.replace(/[A-D]/g, () => mapped[idx++]);
+  }
+
+  function remapOptionLettersInText(text, origToDisplay, displayKeys, hasSchemeInOptions) {
+    if (!text) return text;
+    let out = text;
+
+    // 1. 选项 A / 选项 A、B / 选 A
+    out = out.replace(
+      /(选项|选)(\s*)([A-D](?:\s*[、,，/和与及]\s*[A-D])*)(?![A-Za-z0-9_])/g,
+      (_m, p1, sp, list) => p1 + sp + remapLetterList(list, origToDisplay, displayKeys)
+    );
+
+    // 2. A、B 两项 / A 项 / A 正确 / B、C 错误 / A 最合理 / B 法可调 (skip 原题 A 项)
+    out = out.replace(
+      /(原题\s*|[A-Za-z0-9_])?([A-D](?:\s*[、,，和与及]\s*[A-D])*)(?=\s*(?:两?项|正确|错误|最合理|法可调))/g,
+      (match, prefix, list) => {
+        if (prefix) return match;
+        return remapLetterList(list, origToDisplay, displayKeys);
+      }
+    );
+
+    // 3. 正确 B / 错误 C / 与 A 完全重图
+    out = out.replace(
+      /(正确|错误|与)(\s*)([A-D])(?![A-Za-z0-9_])/g,
+      (_m, p1, sp, ch) => p1 + sp + (origToDisplay[ch] || ch)
+    );
+
+    // 4. vs B / vs C / vs D
+    out = out.replace(
+      /(vs\s+)([A-D])(?![A-Za-z0-9_])/g,
+      (_m, p1, ch) => p1 + (origToDisplay[ch] || ch)
+    );
+
+    // 5. 不对称 B/C
+    out = out.replace(
+      /(不对称\s*)([A-D]\/[A-D])(?![A-Za-z0-9_])/g,
+      (_m, p1, list) => p1 + remapLetterList(list, origToDisplay, displayKeys)
+    );
+
+    // 6. 图 A / 图 B (exclude 图 3-1 etc.)
+    out = out.replace(
+      /(图\s*)([A-D])(?![A-Za-z0-9_\-])/g,
+      (_m, p1, ch) => p1 + (origToDisplay[ch] || ch)
+    );
+
+    // 7. 方案 A (only when options themselves do not refer to diagram 方案 A/B)
+    if (!hasSchemeInOptions) {
+      out = out.replace(
+        /(方案\s*)([A-D])(?![A-Za-z0-9_])/g,
+        (_m, p1, ch) => p1 + (origToDisplay[ch] || ch)
+      );
+    }
+
+    return out;
+  }
+
+  function remapExplanationHtml(html, origToDisplay, displayKeys, hasSchemeInOptions) {
+    if (!html) return html;
+    const container = document.createElement("div");
+    container.innerHTML = html;
+
+    // 1. Remap .oa-badge letters and reorder .oa-item entries to match displayed A/B/C/D order
+    container.querySelectorAll(".oa-list").forEach((listEl) => {
+      const items = Array.from(listEl.children).filter(
+        (el) => el.classList && el.classList.contains("oa-item")
+      );
+      if (items.length === 0) return;
+
+      const decorated = items.map((item, origIdx) => {
+        const badge = item.querySelector(".oa-badge");
+        let rank = 999;
+        if (badge) {
+          const m = String(badge.textContent || "").match(/^\s*([A-D])(\s*·\s*[\s\S]*)$/);
+          if (m && origToDisplay[m[1]]) {
+            const newKey = origToDisplay[m[1]];
+            badge.textContent = newKey + m[2];
+            const pos = displayKeys.indexOf(newKey);
+            rank = pos >= 0 ? pos : 998;
+          }
+        }
+        return { item, rank, origIdx };
+      });
+
+      decorated.sort((a, b) => a.rank - b.rank || a.origIdx - b.origIdx);
+      decorated.forEach(({ item }) => listEl.appendChild(item));
+    });
+
+    // 2. Remap option-letter references in prose text nodes (skip .oa-badge and .math)
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    let currentNode = walker.nextNode();
+    while (currentNode) {
+      const parentEl = currentNode.parentElement;
+      if (!parentEl || !parentEl.closest(".oa-badge, .math")) {
+        textNodes.push(currentNode);
+      }
+      currentNode = walker.nextNode();
+    }
+    textNodes.forEach((node) => {
+      const updated = remapOptionLettersInText(
+        node.nodeValue,
+        origToDisplay,
+        displayKeys,
+        hasSchemeInOptions
+      );
+      if (updated !== node.nodeValue) {
+        node.nodeValue = updated;
+      }
+    });
+
+    // 3. Remap lightbox captions and image alt attributes
+    container.querySelectorAll("[data-lightbox-caption]").forEach((el) => {
+      const cap = el.getAttribute("data-lightbox-caption");
+      if (cap) {
+        el.setAttribute(
+          "data-lightbox-caption",
+          remapOptionLettersInText(cap, origToDisplay, displayKeys, hasSchemeInOptions)
+        );
+      }
+    });
+    container.querySelectorAll("img[alt]").forEach((img) => {
+      const alt = img.getAttribute("alt");
+      if (alt) {
+        img.setAttribute(
+          "alt",
+          remapOptionLettersInText(alt, origToDisplay, displayKeys, hasSchemeInOptions)
+        );
+      }
+    });
+
+    return container.innerHTML;
+  }
+
+  function buildShuffledQuestion(rawQ) {
+    const q = (rawQ && questionMap.get(rawQ.id)) || rawQ;
+    if (!q || FIXED_OPTION_ORDER_QUESTION_IDS.has(q.id)) return q;
+    const origOptions = Array.isArray(q.options) ? q.options : [];
+    if (origOptions.length <= 1) return q;
+
+    const pinLast =
+      origOptions.length >= 3 && isTailPinnedOption(origOptions[origOptions.length - 1]);
+    const shuffledRaw = pinLast
+      ? shuffleArray(origOptions.slice(0, -1)).concat(origOptions[origOptions.length - 1])
+      : shuffleArray(origOptions);
+
+    const displayKeys = origOptions.map((o) => o.key);
+    const origToDisplay = {};
+    const newOptions = shuffledRaw.map((opt, idx) => {
+      const newKey = displayKeys[idx];
+      origToDisplay[opt.key] = newKey;
+      return {
+        ...opt,
+        key: newKey,
+        origKey: opt.key
+      };
+    });
+
+    const newAnswer = q.answer && origToDisplay[q.answer] ? origToDisplay[q.answer] : q.answer;
+    let newAnswerDisplay = q.answerDisplay || newAnswer;
+    if (q.answerDisplay && origToDisplay[q.answerDisplay]) {
+      newAnswerDisplay = origToDisplay[q.answerDisplay];
+    } else if (
+      q.answerDisplay &&
+      q.answer &&
+      origToDisplay[q.answer] &&
+      q.answerDisplay.startsWith(q.answer)
+    ) {
+      newAnswerDisplay = origToDisplay[q.answer] + q.answerDisplay.slice(q.answer.length);
+    }
+
+    const hasSchemeInOptions = origOptions.some((o) => /方案\s*[A-D]/.test(o.html || ""));
+    const newExplanationHtml = remapExplanationHtml(
+      q.explanationHtml || "",
+      origToDisplay,
+      displayKeys,
+      hasSchemeInOptions
+    );
+
+    return {
+      ...q,
+      options: newOptions,
+      answer: newAnswer,
+      answerDisplay: newAnswerDisplay,
+      explanationHtml: newExplanationHtml,
+      optionMap: origToDisplay
+    };
+  }
+
+  // =========================================================================
   // Quiz Session Lifecycle
   // =========================================================================
 
@@ -1787,14 +2042,16 @@
       return;
     }
 
-    const ordered = metaConfig.order === "random" ? shuffleArray(questions) : questions.slice();
+    const baseQuestions = questions.map((q) => questionMap.get(q.id) || q);
+    const ordered = metaConfig.order === "random" ? shuffleArray(baseQuestions) : baseQuestions.slice();
+    const prepared = ordered.map((q) => buildShuffledQuestion(q));
 
     session = {
       mode: metaConfig.mode, // "chapters" | "wrong" | "single" | "retryWrong"
       modeLabel: metaConfig.modeLabel,
       order: metaConfig.order,
-      sourceQuestionIds: questions.map((q) => q.id),
-      questions: ordered,
+      sourceQuestionIds: baseQuestions.map((q) => q.id),
+      questions: prepared,
       index: 0,
       countedChapters: new Set(),
       // Map questionIndex -> { selectedKey, isCorrect, isPrintViewed, wrongCountBefore, clearedMastered }
